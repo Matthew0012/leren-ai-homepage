@@ -7,6 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,300;9..144,400;9..144,500&family=Inter:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<script src="https://accounts.google.com/gsi/client" async></script>
 <style>
 :root {
   --black:    #FBF8F1;
@@ -308,7 +309,7 @@ body:not(.mode-signup) .signup-only { display: none; }
   </p>
 
   <div class="oauth-stack">
-    <button class="oauth-btn" type="button" onclick="alert('Google sign-in placeholder')">
+    <button class="oauth-btn" id="google-btn" type="button" onclick="window.handleGoogleSignIn()">
       <svg viewBox="0 0 48 48" xmlns="http://www.w3.org/2000/svg">
         <path fill="#FFC107" d="M43.611 20.083H42V20H24v8h11.303c-1.649 4.657-6.08 8-11.303 8-6.627 0-12-5.373-12-12s5.373-12 12-12c3.059 0 5.842 1.154 7.961 3.039l5.657-5.657C34.046 6.053 29.268 4 24 4 12.955 4 4 12.955 4 24s8.955 20 20 20 20-8.955 20-20c0-1.341-.138-2.65-.389-3.917z"/>
         <path fill="#FF3D00" d="M6.306 14.691l6.571 4.819C14.655 15.108 18.961 12 24 12c3.059 0 5.842 1.154 7.961 3.039l5.657-5.657C34.046 6.053 29.268 4 24 4 16.318 4 9.656 8.337 6.306 14.691z"/>
@@ -316,21 +317,6 @@ body:not(.mode-signup) .signup-only { display: none; }
         <path fill="#1976D2" d="M43.611 20.083H42V20H24v8h11.303c-.792 2.237-2.231 4.166-4.087 5.571.001-.001.002-.001.003-.002l6.19 5.238C36.971 39.205 44 34 44 24c0-1.341-.138-2.65-.389-3.917z"/>
       </svg>
       Continue with Google
-    </button>
-    <button class="oauth-btn" type="button" onclick="alert('Apple sign-in placeholder')">
-      <svg viewBox="0 0 24 24" fill="currentColor" xmlns="http://www.w3.org/2000/svg">
-        <path d="M16.365 1.43c0 1.14-.4 2.23-1.18 3.05-.78.83-2.04 1.46-3.07 1.38-.13-1.1.4-2.27 1.13-3.04.83-.86 2.21-1.5 3.12-1.39zM20.5 17.42c-.55 1.27-.81 1.84-1.52 2.96-.99 1.55-2.39 3.49-4.13 3.5-1.55.02-1.95-1.01-4.05-1-2.1.01-2.54 1.02-4.09 1-1.74-.02-3.06-1.77-4.05-3.32C.78 17.5-.05 12.7 1.62 9.45c1.16-2.27 3-3.71 4.74-3.71 1.78 0 2.9 1.04 4.4 1.04 1.45 0 2.34-1.04 4.42-1.04 1.55 0 3.2.84 4.36 2.31-3.83 2.1-3.21 7.6.96 9.37z"/>
-      </svg>
-      Continue with Apple
-    </button>
-    <button class="oauth-btn" type="button" onclick="alert('Microsoft sign-in placeholder')">
-      <svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
-        <path fill="#F25022" d="M1 1h10v10H1z"/>
-        <path fill="#7FBA00" d="M13 1h10v10H13z"/>
-        <path fill="#00A4EF" d="M1 13h10v10H1z"/>
-        <path fill="#FFB900" d="M13 13h10v10H13z"/>
-      </svg>
-      Continue with Microsoft
     </button>
   </div>
 
@@ -380,24 +366,29 @@ body:not(.mode-signup) .signup-only { display: none; }
 
 <script>
 (function () {
-  const body = document.body;
+  /* ── Constants ── */
+  const GOOGLE_CLIENT_ID = '384328273604-v9v42n7j2967b875vdgo5u1lkg8s2nk8.apps.googleusercontent.com';
+
+  /* ── DOM refs ── */
+  const body        = document.body;
+  const form        = document.getElementById('authForm');
+  const status      = document.getElementById('status');
+  const nameField   = document.getElementById('nameField');
+  const emailField  = document.getElementById('emailField');
+  const pwField     = document.getElementById('passwordField');
+  const nameInput   = document.getElementById('name');
+  const emailInput  = document.getElementById('email');
+  const pwInput     = document.getElementById('password');
+
+  /* ── Mode (sign-in / sign-up) ── */
   const params = new URLSearchParams(window.location.search);
   if (params.get('mode') === 'signup') body.classList.add('mode-signup');
 
-  const form = document.getElementById('authForm');
-  const submitBtn = form.querySelector('.submit-btn');
-  const status = document.getElementById('status');
-  const nameField = document.getElementById('nameField');
-  const emailField = document.getElementById('emailField');
-  const passwordField = document.getElementById('passwordField');
-  const nameInput = document.getElementById('name');
-  const emailInput = document.getElementById('email');
-  const passwordInput = document.getElementById('password');
-
+  /* ── Helpers ── */
   const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
   function clearErrors() {
-    [nameField, emailField, passwordField].forEach(f => f.classList.remove('invalid'));
+    [nameField, emailField, pwField].forEach(f => f.classList.remove('invalid'));
     status.classList.remove('show', 'success', 'error');
   }
 
@@ -407,17 +398,78 @@ body:not(.mode-signup) .signup-only { display: none; }
     status.classList.add('show', type);
   }
 
+  function saveAndRedirect(user) {
+    try {
+      const list = JSON.parse(localStorage.getItem('leren_signups') || '[]');
+      if (!list.some(u => u.email === user.email)) list.push(user);
+      localStorage.setItem('leren_signups', JSON.stringify(list));
+      localStorage.setItem('leren_current_user', JSON.stringify(user));
+    } catch (_) {}
+    showStatus('success', 'Signed in as ' + user.name + '. Redirecting…');
+    setTimeout(() => { window.location.href = 'leren-final.html'; }, 1400);
+  }
+
+  /* ══════════════════════════════════════
+     GOOGLE SIGN-IN  (token client / popup)
+  ══════════════════════════════════════ */
+  let googleTokenClient = null;
+
+  function initGoogle() {
+    if (typeof google === 'undefined' || !google.accounts || !google.accounts.oauth2) return;
+    googleTokenClient = google.accounts.oauth2.initTokenClient({
+      client_id: GOOGLE_CLIENT_ID,
+      scope: 'openid email profile',
+      callback: async (resp) => {
+        if (resp.error) {
+          showStatus('error', 'Google sign-in was cancelled or failed.');
+          return;
+        }
+        try {
+          const r = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', {
+            headers: { Authorization: 'Bearer ' + resp.access_token }
+          });
+          const u = await r.json();
+          saveAndRedirect({
+            name: u.name,
+            email: u.email,
+            picture: u.picture,
+            provider: 'google',
+            createdAt: new Date().toISOString()
+          });
+        } catch (_) {
+          showStatus('error', 'Could not fetch Google profile. Please try again.');
+        }
+      }
+    });
+  }
+
+  /* Try immediately; also retry once GSI finishes loading */
+  initGoogle();
+  window.addEventListener('load', initGoogle);
+
+  /* Exposed to the Google button onclick */
+  window.handleGoogleSignIn = function () {
+    if (!googleTokenClient) initGoogle();
+    if (!googleTokenClient) {
+      if (window.location.protocol === 'file:') {
+        showStatus('error',
+          'Google Sign-In requires a web server. Run: node server.js  then open http://localhost:3000/login.html');
+      } else {
+        showStatus('error', 'Google Sign-In is loading — please try again in a moment.');
+      }
+      return;
+    }
+    googleTokenClient.requestAccessToken({ prompt: 'select_account' });
+  };
+
+  /* ══════════════════════════════════════
+     EMAIL / PASSWORD FORM
+  ══════════════════════════════════════ */
   function validate(isSignup) {
     let ok = true;
-    if (isSignup && !nameInput.value.trim()) {
-      nameField.classList.add('invalid'); ok = false;
-    }
-    if (!EMAIL_RE.test(emailInput.value.trim())) {
-      emailField.classList.add('invalid'); ok = false;
-    }
-    if (passwordInput.value.length < 8) {
-      passwordField.classList.add('invalid'); ok = false;
-    }
+    if (isSignup && !nameInput.value.trim()) { nameField.classList.add('invalid'); ok = false; }
+    if (!EMAIL_RE.test(emailInput.value.trim())) { emailField.classList.add('invalid'); ok = false; }
+    if (pwInput.value.length < 8) { pwField.classList.add('invalid'); ok = false; }
     return ok;
   }
 
@@ -426,10 +478,10 @@ body:not(.mode-signup) .signup-only { display: none; }
     const url = new URL(window.location.href);
     if (body.classList.contains('mode-signup')) {
       url.searchParams.set('mode', 'signup');
-      passwordInput.setAttribute('autocomplete', 'new-password');
+      pwInput.setAttribute('autocomplete', 'new-password');
     } else {
       url.searchParams.delete('mode');
-      passwordInput.setAttribute('autocomplete', 'current-password');
+      pwInput.setAttribute('autocomplete', 'current-password');
     }
     history.replaceState(null, '', url);
     clearErrors();
@@ -438,17 +490,14 @@ body:not(.mode-signup) .signup-only { display: none; }
   document.getElementById('toggleMode').addEventListener('click', toggle);
   document.getElementById('toggleMode2').addEventListener('click', toggle);
 
-  [nameInput, emailInput, passwordInput].forEach(input => {
-    input.addEventListener('input', () => {
-      input.closest('.field').classList.remove('invalid');
-    });
+  [nameInput, emailInput, pwInput].forEach(inp => {
+    inp.addEventListener('input', () => inp.closest('.field').classList.remove('invalid'));
   });
 
   form.addEventListener('submit', function (e) {
     e.preventDefault();
     clearErrors();
     const isSignup = body.classList.contains('mode-signup');
-
     if (!validate(isSignup)) return;
 
     if (!isSignup) {
@@ -456,19 +505,12 @@ body:not(.mode-signup) .signup-only { display: none; }
       return;
     }
 
-    try {
-      const existing = JSON.parse(localStorage.getItem('leren_signups') || '[]');
-      existing.push({
-        name: nameInput.value.trim(),
-        email: emailInput.value.trim(),
-        createdAt: new Date().toISOString()
-      });
-      localStorage.setItem('leren_signups', JSON.stringify(existing));
-    } catch (err) {
-      console.error('Could not save signup locally:', err);
-    }
-
-    showStatus('success', "Account created. Welcome to Leren, " + nameInput.value.trim() + "!");
+    saveAndRedirect({
+      name: nameInput.value.trim(),
+      email: emailInput.value.trim(),
+      provider: 'email',
+      createdAt: new Date().toISOString()
+    });
     form.reset();
   });
 })();
